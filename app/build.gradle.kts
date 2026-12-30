@@ -46,6 +46,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     defaultConfig {
         versionCode = 46
         versionName = "0.26.0"
