@@ -6,9 +6,9 @@ Write your issue description here.
 
 - Device: 
 - Android version: 
-- Xposed version: 
+- LSPosed / LibXposed version: 
 - NekoSMS version: 
 
-Please upload your Xposed logs below (drag & drop into this box):
+Please upload your LSPosed logs below (drag & drop into this box):
 
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NekoSMS</string>
-    <string name="module_description">A pattern-based text message blocker for Android 4.4+</string>
+    <string name="module_description">A pattern-based text message blocker for Android 8.0+</string>
 
     <!-- General -->
     <string name="ok">OK</string>
@@ -150,13 +150,14 @@
     <string name="pref_cleanup_enable_summary">Automatically delete old blocked messages</string>
     <string name="pref_cleanup_days">Cleanup after (days)</string>
     <string name="pref_cleanup_days_summary">Messages older than this will be deleted</string>
+    <string name="pref_cleanup_days_invalid">Please enter a valid number of days (1–3650)</string>
 
     <!-- Settings/About -->
     <string name="pref_about">About</string>
     <string name="pref_about_help">Help</string>
     <string name="pref_about_help_summary">Click to view user guide</string>
     <string name="pref_about_github">GitHub</string>
-    <string name="pref_about_github_summary">github.com/apsun/NekoSMS</string>
+    <string name="pref_about_github_summary">github.com/finalpi/NekoSMS</string>
     <string name="pref_about_version">Version</string>
     <string name="format_pref_about_version_summary">%1$s (%2$d)</string>
 

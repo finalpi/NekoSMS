@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NekoSMS</string>
-    <string name="module_description">Блокировщик SMS на основе шаблонов для Android 4.4+</string>
+    <string name="module_description">Блокировщик SMS на основе шаблонов для Android 8.0+</string>
 
     <!-- General -->
     <string name="ok">OK</string>
@@ -144,12 +144,20 @@
     <string name="pref_export_backup">экспорт резервной копии</string>
     <string name="pref_export_backup_summary">Сохранить правила фильтрации в файл .nsbak</string>
 
+    <!-- Settings/Cleanup -->
+    <string name="pref_cleanup">Автоочистка</string>
+    <string name="pref_cleanup_enable">Включить автоочистку</string>
+    <string name="pref_cleanup_enable_summary">Автоматически удалять старые заблокированные сообщения</string>
+    <string name="pref_cleanup_days">Удалять старше (дней)</string>
+    <string name="pref_cleanup_days_summary">Сообщения старше указанного срока будут удалены</string>
+    <string name="pref_cleanup_days_invalid">Введите корректное число дней (1–3650)</string>
+
     <!-- Settings/About -->
     <string name="pref_about">О приложении</string>
     <string name="pref_about_help">Получить</string>
     <string name="pref_about_help_summary">нажмите здесь, чтобы открыть руководство пользователя</string>
     <string name="pref_about_github">GitHub</string>
-    <string name="pref_about_github_summary">github.com/apsun/NekoSMS</string>
+    <string name="pref_about_github_summary">github.com/finalpi/NekoSMS</string>
     <string name="pref_about_version">версия</string>
     <string name="format_pref_about_version_summary">%1$s (%2$d)</string>
 

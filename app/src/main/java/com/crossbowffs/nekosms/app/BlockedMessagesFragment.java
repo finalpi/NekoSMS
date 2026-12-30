@@ -9,15 +9,24 @@ import android.os.Bundle;
 import android.text.Html;
 import android.text.Spanned;
 import android.text.format.DateUtils;
-import android.view.*;
+import android.view.ContextMenu;
+import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuInflater;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.text.HtmlCompat;
 import androidx.fragment.app.Fragment;
 import androidx.loader.app.LoaderManager;
 import androidx.loader.content.CursorLoader;
 import androidx.loader.content.Loader;
 import androidx.recyclerview.widget.LinearLayoutManager;
+
 import com.crossbowffs.nekosms.BuildConfig;
 import com.crossbowffs.nekosms.R;
 import com.crossbowffs.nekosms.consts.BroadcastConsts;
@@ -98,16 +107,15 @@ public class BlockedMessagesFragment extends Fragment implements LoaderManager.L
             return super.onContextItemSelected(item);
         }
 
-        switch (item.getItemId()) {
-        case R.id.menu_item_restore_message:
+        int itemId = item.getItemId();
+        if (itemId == R.id.menu_item_restore_message) {
             restoreSms(info.mId);
             return true;
-        case R.id.menu_item_delete_message:
+        } else if (itemId == R.id.menu_item_delete_message) {
             deleteSms(info.mId);
             return true;
-        default:
-            return super.onContextItemSelected(item);
         }
+        return super.onContextItemSelected(item);
     }
 
     @Override
@@ -120,16 +128,15 @@ public class BlockedMessagesFragment extends Fragment implements LoaderManager.L
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        switch (item.getItemId()) {
-        case R.id.menu_item_create_test:
+        int itemId = item.getItemId();
+        if (itemId == R.id.menu_item_create_test) {
             createTestSms();
             return true;
-        case R.id.menu_item_clear_blocked:
+        } else if (itemId == R.id.menu_item_clear_blocked) {
             showConfirmClearDialog();
             return true;
-        default:
-            return super.onOptionsItemSelected(item);
         }
+        return super.onOptionsItemSelected(item);
     }
 
     @NonNull
@@ -196,12 +203,14 @@ public class BlockedMessagesFragment extends Fragment implements LoaderManager.L
         NotificationHelper.cancelNotification(context, messageData.getId());
 
         final long smsId = messageData.getId();
-        String sender = messageData.getSender();
-        String body = messageData.getBody();
+        String escapedSender = Html.escapeHtml(messageData.getSender());
+        String escapedBody = Html.escapeHtml(messageData.getBody()).replace("&#10;", "<br>");
         long timeSent = messageData.getTimeSent();
-        String escapedBody = Html.escapeHtml(body).replace("&#10;", "<br>");
         String timeSentString = DateUtils.getRelativeDateTimeString(context, timeSent, 0, DateUtils.WEEK_IN_MILLIS, 0).toString();
-        Spanned html = Html.fromHtml(getString(R.string.format_message_details, sender, timeSentString, escapedBody));
+        Spanned html = HtmlCompat.fromHtml(
+            getString(R.string.format_message_details, escapedSender, timeSentString, escapedBody),
+            HtmlCompat.FROM_HTML_MODE_LEGACY
+        );
 
         new AlertDialog.Builder(context)
             .setMessage(html)

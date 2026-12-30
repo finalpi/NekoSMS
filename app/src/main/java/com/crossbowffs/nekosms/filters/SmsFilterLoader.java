@@ -1,9 +1,16 @@
 package com.crossbowffs.nekosms.filters;
 
-import android.content.*;
+import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.database.ContentObserver;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
+
 import com.crossbowffs.nekosms.BuildConfig;
 import com.crossbowffs.nekosms.data.SmsFilterAction;
 import com.crossbowffs.nekosms.data.SmsFilterData;
@@ -21,7 +28,7 @@ public class SmsFilterLoader {
     private final Context mContext;
     private final ContentObserver mContentObserver;
     private final BroadcastReceiver mBroadcastReceiver;
-    private List<SmsFilter> mCachedFilters;
+    private volatile List<SmsFilter> mCachedFilters;
 
     public SmsFilterLoader(Context context) {
         mContext = context;
@@ -64,8 +71,14 @@ public class SmsFilterLoader {
     private List<SmsFilter> getFilters() {
         List<SmsFilter> filters = mCachedFilters;
         if (filters == null) {
-            Xlog.i("Cached SMS filters dirty, loading from database");
-            filters = mCachedFilters = loadFilters();
+            synchronized (this) {
+                filters = mCachedFilters;
+                if (filters == null) {
+                    Xlog.i("Cached SMS filters dirty, loading from database");
+                    filters = loadFilters();
+                    mCachedFilters = filters;
+                }
+            }
         }
         return filters;
     }
@@ -123,7 +136,7 @@ public class SmsFilterLoader {
     private ContentObserver registerContentObserver() {
         Xlog.i("Registering SMS filter content observer");
 
-        ContentObserver contentObserver = new ContentObserver(new Handler()) {
+        ContentObserver contentObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
             @Override
             public void onChange(boolean selfChange) {
                 Xlog.i("SMS filter database updated, marking cache as dirty");
@@ -137,13 +150,6 @@ public class SmsFilterLoader {
     }
 
     private BroadcastReceiver registerBroadcastReceiver() {
-        // It is necessary to listen for these events because uninstalling
-        // an app or clearing its data does not notify registered ContentObservers.
-        // If the filter cache is not cleared, messages may be unintentionally blocked.
-        // A user might be able to get around this by manually modifying the
-        // database file itself, but at that point, it's not worth trying to handle.
-        // The only other alternative would be to reload the entire filter list every
-        // time a SMS is received, which does not scale well to a large number of filters.
         Xlog.i("Registering app package state receiver");
 
         BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -181,15 +187,27 @@ public class SmsFilterLoader {
         filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
         filter.addAction(Intent.ACTION_PACKAGE_DATA_CLEARED);
         filter.addDataScheme("package");
-        mContext.registerReceiver(receiver, filter);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            mContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+        } else {
+            mContext.registerReceiver(receiver, filter);
+        }
         return receiver;
     }
 
     private void unregisterContentObserver(ContentObserver observer) {
-        mContext.getContentResolver().unregisterContentObserver(observer);
+        try {
+            mContext.getContentResolver().unregisterContentObserver(observer);
+        } catch (Exception e) {
+            Xlog.w("Failed to unregister content observer", e);
+        }
     }
 
     private void unregisterBroadcastReceiver(BroadcastReceiver receiver) {
-        mContext.unregisterReceiver(receiver);
+        try {
+            mContext.unregisterReceiver(receiver);
+        } catch (Exception e) {
+            Xlog.w("Failed to unregister package receiver", e);
+        }
     }
 }

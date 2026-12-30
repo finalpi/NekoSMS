@@ -10,50 +10,78 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-      
+
     - name: Set up JDK 17
       uses: actions/setup-java@v4
       with:
         java-version: '17'
         distribution: 'temurin'
         cache: gradle
-        
+
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
-      
+
+    - name: Run Unit Tests
+      run: ./gradlew testDebugUnitTest --stacktrace
+
+    - name: Prepare Release Keystore
+      id: keystore
+      env:
+        KEYSTORE_B64: ${{ secrets.KEYSTORE_FILE }}
+      run: |
+        if [ -n "$KEYSTORE_B64" ]; then
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nekosms-release.jks"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "path=$RUNNER_TEMP/nekosms-release.jks" >> "$GITHUB_OUTPUT"
+        else
+          echo "configured=false" >> "$GITHUB_OUTPUT"
+        fi
+
     - name: Build Debug APK
       run: ./gradlew assembleDebug --stacktrace
-      
+
     - name: Build Release APK
+      env:
+        RELEASE_KEYSTORE_FILE: ${{ steps.keystore.outputs.path }}
+        RELEASE_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: ./gradlew assembleRelease --stacktrace
-      
+
+    - name: Verify Release APK Signature
+      if: steps.keystore.outputs.configured == 'true'
+      run: |
+        APKSIGNER=$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+        "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/*.apk
+
+    - name: Clean up Keystore
+      if: always()
+      run: rm -f "$RUNNER_TEMP/nekosms-release.jks"
+
     - name: Upload Debug APK
       uses: actions/upload-artifact@v4
       with:
         name: nekosms-debug-${{ github.sha }}
         path: app/build/outputs/apk/debug/*.apk
         retention-days: 30
-        
+
     - name: Upload Release APK
       uses: actions/upload-artifact@v4
       with:
         name: nekosms-release-${{ github.sha }}
         path: app/build/outputs/apk/release/*.apk
         retention-days: 30
-        
+
     - name: Get APK Info
       if: success()
       run: |
-        echo "### Build Success! 🎉" >> $GITHUB_STEP_SUMMARY
-        echo "" >> $GITHUB_STEP_SUMMARY
-        echo "#### APK Files:" >> $GITHUB_STEP_SUMMARY
-        echo "Debug APK:" >> $GITHUB_STEP_SUMMARY
-        ls -lh app/build/outputs/apk/debug/*.apk >> $GITHUB_STEP_SUMMARY
-        echo "" >> $GITHUB_STEP_SUMMARY
-        echo "Release APK:" >> $GITHUB_STEP_SUMMARY
-        ls -lh app/build/outputs/apk/release/*.apk >> $GITHUB_STEP_SUMMARY
-
+        echo "### Build Success!" >> "$GITHUB_STEP_SUMMARY"
+        echo "" >> "$GITHUB_STEP_SUMMARY"
+        echo "- Release signing: \`${{ steps.keystore.outputs.configured == 'true' && 'release keystore' || 'debug fallback' }}\`" >> "$GITHUB_STEP_SUMMARY"
+        echo "" >> "$GITHUB_STEP_SUMMARY"
+        echo "#### APK Files:" >> "$GITHUB_STEP_SUMMARY"
+        ls -lh app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk >> "$GITHUB_STEP_SUMMARY"

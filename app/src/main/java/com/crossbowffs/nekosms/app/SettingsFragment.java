@@ -4,13 +4,14 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.InputType;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.preference.EditTextPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 
@@ -22,16 +23,19 @@ import com.crossbowffs.nekosms.utils.AsyncUtils;
 import com.crossbowffs.nekosms.utils.XposedUtils;
 
 public class SettingsFragment extends PreferenceFragmentCompat implements OnNewArgumentsListener {
-    private static final int PICK_RINGTONE_REQUEST = 1852;
     private static final int IMPORT_BACKUP_REQUEST = 1853;
     private static final int EXPORT_BACKUP_REQUEST = 1854;
+    private static final int MIN_CLEANUP_DAYS = 1;
+    private static final int MAX_CLEANUP_DAYS = 3650;
     public static final String ARG_IMPORT_URI = "import_uri";
 
     private static final String NEKOSMS_PACKAGE = BuildConfig.APPLICATION_ID;
     private static final String VERSION_NAME = BuildConfig.VERSION_NAME;
     private static final int VERSION_CODE = BuildConfig.VERSION_CODE;
-    private static final String GITHUB_URL = "https://github.com/apsun/NekoSMS";
-    private static final String WIKI_URL = GITHUB_URL + "/wiki";
+    private static final String GITHUB_URL = "https://github.com/finalpi/NekoSMS";
+    private static final String HELP_URL = GITHUB_URL + "#readme";
+
+    private final XposedUtils.ServiceStateListener mServiceStateListener = this::updateXposedStatusUi;
 
     @NonNull
     @SuppressWarnings("unchecked")
@@ -47,31 +51,16 @@ public class SettingsFragment extends PreferenceFragmentCompat implements OnNewA
     public void onCreatePreferences(@Nullable Bundle savedInstanceState, @Nullable String rootKey) {
         // General
         addPreferencesFromResource(R.xml.settings_general);
-        if (!XposedUtils.isModuleEnabled()) {
-            Preference enablePreference = requirePreference(PreferenceConsts.KEY_ENABLE);
-            enablePreference.setEnabled(false);
-            enablePreference.setSummary(R.string.pref_enable_summary_alt);
-        }
 
-        // Notifications
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            addPreferencesFromResource(R.xml.settings_notifications_v26);
-            Preference settingsPreference = requirePreference(PreferenceConsts.KEY_NOTIFICATIONS_OPEN_SETTINGS);
-            settingsPreference.setOnPreferenceClickListener(preference -> {
-                Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
-                intent.putExtra(Settings.EXTRA_APP_PACKAGE, NEKOSMS_PACKAGE);
-                startActivity(intent);
-                return true;
-            });
-        } else {
-            addPreferencesFromResource(R.xml.settings_notifications);
-            RingtonePreference ringtonePreference = requirePreference(PreferenceConsts.KEY_NOTIFICATIONS_RINGTONE);
-            ringtonePreference.setOnPreferenceClickListener(preference -> {
-                Intent intent = ((RingtonePreference)preference).getRingtonePickerIntent();
-                startActivityForResult(intent, PICK_RINGTONE_REQUEST);
-                return true;
-            });
-        }
+        // Notifications (minSdk >= 26)
+        addPreferencesFromResource(R.xml.settings_notifications_v26);
+        Preference settingsPreference = requirePreference(PreferenceConsts.KEY_NOTIFICATIONS_OPEN_SETTINGS);
+        settingsPreference.setOnPreferenceClickListener(preference -> {
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, NEKOSMS_PACKAGE);
+            startActivity(intent);
+            return true;
+        });
 
         // Backup
         addPreferencesFromResource(R.xml.settings_backup);
@@ -86,22 +75,79 @@ public class SettingsFragment extends PreferenceFragmentCompat implements OnNewA
 
         // Cleanup
         addPreferencesFromResource(R.xml.settings_cleanup);
+        EditTextPreference cleanupDaysPref = requirePreference(PreferenceConsts.KEY_CLEANUP_DAYS);
+        cleanupDaysPref.setOnBindEditTextListener(editText -> {
+            editText.setInputType(InputType.TYPE_CLASS_NUMBER);
+            editText.setSelection(editText.getText().length());
+        });
+        cleanupDaysPref.setOnPreferenceChangeListener((preference, newValue) -> {
+            String raw = newValue != null ? newValue.toString().trim() : "";
+            try {
+                int days = Integer.parseInt(raw);
+                if (days >= MIN_CLEANUP_DAYS && days <= MAX_CLEANUP_DAYS) {
+                    return true;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+            MainActivity activity = (MainActivity)getActivity();
+            if (activity != null) {
+                activity.makeSnackbar(R.string.pref_cleanup_days_invalid).show();
+            }
+            return false;
+        });
 
         // About
         addPreferencesFromResource(R.xml.settings_about);
         requirePreference(PreferenceConsts.KEY_ABOUT_HELP).setOnPreferenceClickListener(preference -> {
-            startBrowserActivity(WIKI_URL);
+            startBrowserActivity(HELP_URL);
             return true;
         });
         requirePreference(PreferenceConsts.KEY_ABOUT_GITHUB).setOnPreferenceClickListener(preference -> {
             startBrowserActivity(GITHUB_URL);
             return true;
         });
-        String versionSummary = getString(R.string.format_pref_about_version_summary, VERSION_NAME, VERSION_CODE);
-        requirePreference(PreferenceConsts.KEY_ABOUT_VERSION).setSummary(versionSummary);
+
+        updateXposedStatusUi();
 
         // Handle import requests as necessary
         onNewArguments(getArguments());
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        XposedUtils.addListener(mServiceStateListener);
+        updateXposedStatusUi();
+    }
+
+    @Override
+    public void onStop() {
+        XposedUtils.removeListener(mServiceStateListener);
+        super.onStop();
+    }
+
+    private void updateXposedStatusUi() {
+        if (!isAdded()) {
+            return;
+        }
+        Preference enablePreference = findPreference(PreferenceConsts.KEY_ENABLE);
+        if (enablePreference != null) {
+            enablePreference.setSummary(
+                XposedUtils.isModuleEnabled()
+                    ? R.string.pref_enable_summary
+                    : R.string.pref_enable_summary_alt
+            );
+        }
+
+        Preference versionPreference = findPreference(PreferenceConsts.KEY_ABOUT_VERSION);
+        if (versionPreference != null) {
+            String versionSummary = getString(R.string.format_pref_about_version_summary, VERSION_NAME, VERSION_CODE);
+            String frameworkSummary = XposedUtils.getFrameworkSummary();
+            if (frameworkSummary != null) {
+                versionSummary = versionSummary + " · " + frameworkSummary;
+            }
+            versionPreference.setSummary(versionSummary);
+        }
     }
 
     @Override
@@ -114,14 +160,11 @@ public class SettingsFragment extends PreferenceFragmentCompat implements OnNewA
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (resultCode != Activity.RESULT_OK) {
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
             return;
         }
 
-        if (requestCode == PICK_RINGTONE_REQUEST) {
-            RingtonePreference ringtonePreference = requirePreference(PreferenceConsts.KEY_NOTIFICATIONS_RINGTONE);
-            ringtonePreference.onRingtonePickerResult(data);
-        } else if (requestCode == IMPORT_BACKUP_REQUEST) {
+        if (requestCode == IMPORT_BACKUP_REQUEST) {
             importFilterRules(data.getData());
         } else if (requestCode == EXPORT_BACKUP_REQUEST) {
             exportFilterRules(data.getData());

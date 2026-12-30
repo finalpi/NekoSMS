@@ -1,7 +1,10 @@
 -dontobfuscate
 
-# Keep so explicit intents can use class name
+# Keep receivers invoked via explicit component intents
 -keep class com.crossbowffs.nekosms.app.BlockedSmsReceiver {
+    void <init>();
+}
+-keep class com.crossbowffs.nekosms.app.NotificationActionReceiver {
     void <init>();
 }
 

@@ -12,8 +12,7 @@
         android:description="@string/module_description"
         android:theme="@style/AppTheme"
         android:icon="@mipmap/ic_launcher"
-        android:allowBackup="true"
-        android:fullBackupContent="true">
+        android:allowBackup="false">
         <activity
             android:name=".app.MainActivity"
             android:launchMode="singleTop"
@@ -77,9 +76,10 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="${applicationId}.action.RECEIVE_BLOCKED_SMS"/>
-                <action android:name="${applicationId}.action.DELETE_BLOCKED_SMS"/>
-                <action android:name="${applicationId}.action.RESTORE_BLOCKED_SMS"/>
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".app.NotificationActionReceiver"
+            android:exported="false"/>
     </application>
 </manifest>

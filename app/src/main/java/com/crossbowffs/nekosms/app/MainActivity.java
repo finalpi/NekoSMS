@@ -1,21 +1,29 @@
 package com.crossbowffs.nekosms.app;
 
+import android.Manifest;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
+
 import com.crossbowffs.nekosms.BuildConfig;
 import com.crossbowffs.nekosms.R;
 import com.crossbowffs.nekosms.consts.PreferenceConsts;
@@ -28,7 +36,6 @@ import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import com.google.android.material.shape.MaterialShapeUtils;
 import com.google.android.material.snackbar.Snackbar;
 
 import java.util.Collections;
@@ -43,6 +50,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String EXTRA_SECTION_SETTINGS = "settings";
 
     private static final int VERSION_CODE = BuildConfig.VERSION_CODE;
+    private static final long XPOSED_STATUS_CHECK_DELAY_MS = 600L;
 
     private AppBarLayout mAppBar;
     private MaterialToolbar mToolbar;
@@ -52,6 +60,21 @@ public class MainActivity extends AppCompatActivity {
     private Fragment mContentFragment;
     private String mContentSection;
     private SharedPreferences mInternalPrefs;
+    private AlertDialog mEnableModuleDialog;
+    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mXposedStatusCheckRunnable = this::checkXposedModuleStatus;
+    private final XposedUtils.ServiceStateListener mServiceStateListener = () -> {
+        if (XposedUtils.isModuleEnabled() && mEnableModuleDialog != null && mEnableModuleDialog.isShowing()) {
+            mEnableModuleDialog.dismiss();
+            mEnableModuleDialog = null;
+        }
+    };
+    private final ActivityResultLauncher<String> mNotificationPermissionLauncher =
+        registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
+            if (!isGranted) {
+                Xlog.i("User denied POST_NOTIFICATIONS permission");
+            }
+        });
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -65,30 +88,24 @@ public class MainActivity extends AppCompatActivity {
         setSupportActionBar(mToolbar);
         applyWindowInsets();
 
-        // HACK: Fix toolbar tinting on API < 21
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
-            MaterialShapeUtils.setElevation(mAppBar, 4f * getResources().getDisplayMetrics().density);
-        }
-
         mFloatingActionButton.hide();
 
         mBottomNavBar.setOnItemSelectedListener(item -> {
-            switch (item.getItemId()) {
-            case R.id.bottom_nav_blacklist:
+            int itemId = item.getItemId();
+            if (itemId == R.id.bottom_nav_blacklist) {
                 setContentSection(EXTRA_SECTION_BLACKLIST_RULES);
                 return true;
-            case R.id.bottom_nav_whitelist:
+            } else if (itemId == R.id.bottom_nav_whitelist) {
                 setContentSection(EXTRA_SECTION_WHITELIST_RULES);
                 return true;
-            case R.id.bottom_nav_blocked:
+            } else if (itemId == R.id.bottom_nav_blocked) {
                 setContentSection(EXTRA_SECTION_BLOCKED_MESSAGES);
                 return true;
-            case R.id.bottom_nav_settings:
+            } else if (itemId == R.id.bottom_nav_settings) {
                 setContentSection(EXTRA_SECTION_SETTINGS);
                 return true;
-            default:
-                return false;
             }
+            return false;
         });
 
         // Load preferences
@@ -103,22 +120,21 @@ public class MainActivity extends AppCompatActivity {
         // configure them immediately without needing to receive
         // a notification first
         NotificationHelper.createNotificationChannel(this);
+        XposedUtils.addListener(mServiceStateListener);
 
         // Don't do this if the activity is being re-created (e.g.
         // after a screen rotation), since it will cause the fragment
         // to be created twice (see http://stackoverflow.com/a/13306633/)
         if (savedInstanceState == null) {
+            requestNotificationPermissionIfNeeded();
+
             // Process intent. If an action was taken, don't do the rest.
             if (handleIntent(getIntent())) {
                 return;
             }
 
-            // Show info dialogs as necessary
-            if (!XposedUtils.isModuleEnabled()) {
-                showEnableModuleDialog();
-            } else if (XposedUtils.isModuleUpdated()) {
-                showModuleUpdatedDialog();
-            }
+            // Delay briefly to allow LibXposed service binder delivery on cold start.
+            mMainHandler.postDelayed(mXposedStatusCheckRunnable, XPOSED_STATUS_CHECK_DELAY_MS);
 
             // Set the section that was selected previously
             String section = mInternalPrefs.getString(PreferenceConsts.KEY_SELECTED_SECTION, EXTRA_SECTION_BLACKLIST_RULES);
@@ -127,10 +143,48 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onDestroy() {
+        mMainHandler.removeCallbacks(mXposedStatusCheckRunnable);
+        XposedUtils.removeListener(mServiceStateListener);
+        if (mEnableModuleDialog != null && mEnableModuleDialog.isShowing()) {
+            mEnableModuleDialog.dismiss();
+            mEnableModuleDialog = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIntent(intent);
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        if (!mInternalPrefs.getBoolean(PreferenceConsts.KEY_NOTIFICATION_PERMISSION_REQUESTED, false)) {
+            mInternalPrefs.edit()
+                .putBoolean(PreferenceConsts.KEY_NOTIFICATION_PERMISSION_REQUESTED, true)
+                .apply();
+            mNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+        }
+    }
+
+    private void checkXposedModuleStatus() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (!XposedUtils.isModuleEnabled()) {
+            showEnableModuleDialog();
+        } else if (XposedUtils.isModuleUpdated()) {
+            showModuleUpdatedDialog();
+        }
     }
 
     private boolean handleIntent(Intent intent) {
@@ -271,7 +325,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showEnableModuleDialog() {
-        new AlertDialog.Builder(this)
+        mEnableModuleDialog = new AlertDialog.Builder(this)
             .setTitle(R.string.enable_xposed_module_title)
             .setMessage(R.string.enable_xposed_module_message)
             .setIcon(R.drawable.ic_warning_24dp)
@@ -291,7 +345,6 @@ public class MainActivity extends AppCompatActivity {
     private void applyWindowInsets() {
         final int appBarTop = mAppBar.getPaddingTop();
         final int bottomNavBottom = mBottomNavBar.getPaddingBottom();
-        final int fabBottom = mFloatingActionButton.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(mAppBar, (view, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -303,12 +356,7 @@ public class MainActivity extends AppCompatActivity {
             view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), bottomNavBottom + bars.bottom);
             return insets;
         });
-        ViewCompat.setOnApplyWindowInsetsListener(mFloatingActionButton, (view, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), fabBottom + bars.bottom);
-            return insets;
-        });
-        ViewCompat.requestApplyInsets(mAppBar);
+        ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
     }
 
     @NonNull

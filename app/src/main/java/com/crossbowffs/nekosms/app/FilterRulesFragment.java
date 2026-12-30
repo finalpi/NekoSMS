@@ -6,8 +6,14 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.*;
+import android.view.ContextMenu;
+import android.view.LayoutInflater;
+import android.view.MenuInflater;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
@@ -15,6 +21,7 @@ import androidx.loader.app.LoaderManager;
 import androidx.loader.content.CursorLoader;
 import androidx.loader.content.Loader;
 import androidx.recyclerview.widget.LinearLayoutManager;
+
 import com.crossbowffs.nekosms.R;
 import com.crossbowffs.nekosms.data.SmsFilterAction;
 import com.crossbowffs.nekosms.data.SmsFilterData;
@@ -90,16 +97,15 @@ public class FilterRulesFragment extends Fragment implements LoaderManager.Loade
             return super.onContextItemSelected(item);
         }
 
-        switch (item.getItemId()) {
-        case R.id.menu_item_edit_filter:
+        int itemId = item.getItemId();
+        if (itemId == R.id.menu_item_edit_filter) {
             startFilterEditorActivity(info.mId);
             return true;
-        case R.id.menu_item_delete_filter:
+        } else if (itemId == R.id.menu_item_delete_filter) {
             deleteFilter(info.mId);
             return true;
-        default:
-            return super.onContextItemSelected(item);
         }
+        return super.onContextItemSelected(item);
     }
 
     @NonNull

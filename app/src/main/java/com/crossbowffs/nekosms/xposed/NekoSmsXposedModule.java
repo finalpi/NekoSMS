@@ -12,8 +12,7 @@ public class NekoSmsXposedModule extends XposedModule {
 
     private final SmsHandlerHook mSmsHandlerHook = new SmsHandlerHook(this);
 
-    @Override
-    public void onModuleLoaded(@NonNull XposedModuleInterface.ModuleLoadedParam param) {
+    private void attachFrameworkLogger() {
         Xlog.setFrameworkLogger((priority, tag, message, throwable) -> {
             if (throwable == null) {
                 log(priority, tag, message);
@@ -21,6 +20,11 @@ public class NekoSmsXposedModule extends XposedModule {
                 log(priority, tag, message, throwable);
             }
         });
+    }
+
+    @Override
+    public void onModuleLoaded(@NonNull XposedModuleInterface.ModuleLoadedParam param) {
+        attachFrameworkLogger();
     }
 
     @Override
@@ -35,5 +39,18 @@ public class NekoSmsXposedModule extends XposedModule {
             Xlog.e("Failed to initialize hooks for %s", param.getPackageName(), e);
             throw e;
         }
+    }
+
+    @Override
+    public boolean onHotReloading(@NonNull XposedModuleInterface.HotReloadingParam param) {
+        Xlog.i("NekoSMS preparing for hot reload...");
+        return mSmsHandlerHook.prepareHotReload(param);
+    }
+
+    @Override
+    public void onHotReloaded(@NonNull XposedModuleInterface.HotReloadedParam param) {
+        attachFrameworkLogger();
+        Xlog.i("NekoSMS completing hot reload...");
+        mSmsHandlerHook.completeHotReload(param);
     }
 }

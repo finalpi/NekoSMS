@@ -4,11 +4,10 @@ import com.crossbowffs.nekosms.data.SmsFilterMode;
 import com.crossbowffs.nekosms.data.SmsFilterPatternData;
 
 import java.text.Normalizer;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /* package */ class RegexFilterPattern extends SmsFilterPattern {
-    private final Matcher mMatcher;
+    private final Pattern mPattern;
 
     public RegexFilterPattern(SmsFilterPatternData data) {
         super(data);
@@ -28,26 +27,30 @@ import java.util.regex.Pattern;
         if (!isCaseSensitive()) {
             regexFlags |= Pattern.CASE_INSENSITIVE;
         }
-        mMatcher = Pattern.compile(regexPattern, regexFlags).matcher("");
+        mPattern = Pattern.compile(regexPattern, regexFlags);
     }
 
     @Override
     public boolean match(String sender, String body) {
+        String target;
         switch (getField()) {
         case SENDER:
-            mMatcher.reset(sender);
+            target = sender;
             break;
         case BODY:
-            mMatcher.reset(body);
+            target = body;
             break;
+        default:
+            throw new AssertionError("Invalid field: " + getField());
         }
 
-        boolean matches = mMatcher.find();
-        mMatcher.reset("");
-        return matches;
+        if (target == null) {
+            return false;
+        }
+        return mPattern.matcher(target).find();
     }
 
-    private static String wildcardToRegex(String wildcardString) {
+    /* package */ static String wildcardToRegex(String wildcardString) {
         StringBuilder sb = new StringBuilder();
         sb.append('^');
         for (int i = 0; i < wildcardString.length(); ++i) {

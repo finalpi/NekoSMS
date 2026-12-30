@@ -2,11 +2,12 @@ package com.crossbowffs.nekosms.app;
 
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AlertDialog;
@@ -20,12 +21,16 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
 import androidx.viewpager2.widget.ViewPager2;
+
 import com.crossbowffs.nekosms.R;
-import com.crossbowffs.nekosms.data.*;
+import com.crossbowffs.nekosms.data.SmsFilterAction;
+import com.crossbowffs.nekosms.data.SmsFilterData;
+import com.crossbowffs.nekosms.data.SmsFilterField;
+import com.crossbowffs.nekosms.data.SmsFilterMode;
+import com.crossbowffs.nekosms.data.SmsFilterPatternData;
 import com.crossbowffs.nekosms.loader.FilterRuleLoader;
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.shape.MaterialShapeUtils;
 import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.tabs.TabLayoutMediator;
 
@@ -83,10 +88,12 @@ public class FilterEditorActivity extends AppCompatActivity {
         setSupportActionBar(mToolbar);
         applyWindowInsets();
 
-        // HACK: Fix toolbar tinting on API < 21
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
-            MaterialShapeUtils.setElevation(mAppBar, 4f * getResources().getDisplayMetrics().density);
-        }
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                saveIfValid();
+            }
+        });
 
         // Set up tab pages
         mViewPager.setAdapter(new FilterEditorPageAdapter(this));
@@ -104,7 +111,9 @@ public class FilterEditorActivity extends AppCompatActivity {
         mFilterUri = getIntent().getData();
         if (mFilterUri != null) {
             mFilter = FilterRuleLoader.get().query(this, mFilterUri);
-        } else {
+        }
+        if (mFilter == null) {
+            mFilterUri = null;
             mFilter = new SmsFilterData();
             SmsFilterAction action = getAction();
             mFilter.setAction(action);
@@ -135,23 +144,19 @@ public class FilterEditorActivity extends AppCompatActivity {
 
         // Set up toolbar
         ActionBar actionBar = getSupportActionBar();
-        if (mFilter.getAction() == SmsFilterAction.BLOCK) {
-            actionBar.setTitle(R.string.save_blacklist_rule);
-            actionBar.setDisplayHomeAsUpEnabled(true);
-            actionBar.setHomeAsUpIndicator(R.drawable.ic_done_24dp);
-            actionBar.setHomeActionContentDescription(R.string.save_blacklist_rule);
-        } else if (mFilter.getAction() == SmsFilterAction.ALLOW) {
-            actionBar.setTitle(R.string.save_whitelist_rule);
-            actionBar.setDisplayHomeAsUpEnabled(true);
-            actionBar.setHomeAsUpIndicator(R.drawable.ic_done_24dp);
-            actionBar.setHomeActionContentDescription(R.string.save_whitelist_rule);
+        if (actionBar != null) {
+            if (mFilter.getAction() == SmsFilterAction.BLOCK) {
+                actionBar.setTitle(R.string.save_blacklist_rule);
+                actionBar.setDisplayHomeAsUpEnabled(true);
+                actionBar.setHomeAsUpIndicator(R.drawable.ic_done_24dp);
+                actionBar.setHomeActionContentDescription(R.string.save_blacklist_rule);
+            } else if (mFilter.getAction() == SmsFilterAction.ALLOW) {
+                actionBar.setTitle(R.string.save_whitelist_rule);
+                actionBar.setDisplayHomeAsUpEnabled(true);
+                actionBar.setHomeAsUpIndicator(R.drawable.ic_done_24dp);
+                actionBar.setHomeActionContentDescription(R.string.save_whitelist_rule);
+            }
         }
-    }
-
-    @Override
-    public void onBackPressed() {
-        saveIfValid();
-        super.onBackPressed();
     }
 
     @Override
@@ -163,16 +168,15 @@ public class FilterEditorActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        switch (item.getItemId()) {
-        case android.R.id.home:
+        int itemId = item.getItemId();
+        if (itemId == android.R.id.home) {
             saveIfValid();
             return true;
-        case R.id.menu_item_discard_changes:
+        } else if (itemId == R.id.menu_item_discard_changes) {
             discardAndFinish();
             return true;
-        default:
-            return super.onOptionsItemSelected(item);
         }
+        return super.onOptionsItemSelected(item);
     }
 
     public SmsFilterPatternData getPatternData(SmsFilterField field) {
@@ -266,12 +270,18 @@ public class FilterEditorActivity extends AppCompatActivity {
 
     private void applyWindowInsets() {
         final int appBarTop = mAppBar.getPaddingTop();
+        final int pagerBottom = mViewPager.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(mAppBar, (view, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             view.setPadding(view.getPaddingLeft(), appBarTop + bars.top, view.getPaddingRight(), view.getPaddingBottom());
             return insets;
         });
-        ViewCompat.requestApplyInsets(mAppBar);
+        ViewCompat.setOnApplyWindowInsetsListener(mViewPager, (view, insets) -> {
+            Insets bottomInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
+            view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), pagerBottom + bottomInsets.bottom);
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
     }
 }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NekoSMS</string>
-    <string name="module_description">适用于 Android 4.4+ 的基于模式的短信拦截器</string>
+    <string name="module_description">适用于 Android 8.0+ 的基于模式的短信拦截器</string>
 
     <!-- General -->
     <string name="ok">确定</string>
@@ -149,13 +149,14 @@
     <string name="pref_cleanup_enable_summary">自动删除旧的被拦截信息</string>
     <string name="pref_cleanup_days">清理天数</string>
     <string name="pref_cleanup_days_summary">超过此天数的信息将被删除</string>
+    <string name="pref_cleanup_days_invalid">请输入有效的天数（1–3650）</string>
 
     <!-- Settings/About -->
     <string name="pref_about">关于</string>
     <string name="pref_about_help">帮助</string>
     <string name="pref_about_help_summary">点击此处打开用户手册</string>
     <string name="pref_about_github">GitHub</string>
-    <string name="pref_about_github_summary">github.com/apsun/NekoSMS</string>
+    <string name="pref_about_github_summary">github.com/finalpi/NekoSMS</string>
     <string name="pref_about_version">版本</string>
     <string name="format_pref_about_version_summary">%1$s (%2$d)</string>
 

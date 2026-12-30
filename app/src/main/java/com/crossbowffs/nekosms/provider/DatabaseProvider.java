@@ -5,7 +5,12 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.net.Uri;
+import android.os.Binder;
+import android.os.Process;
+
 import androidx.annotation.NonNull;
+
+import com.crossbowffs.nekosms.BuildConfig;
 import com.crossbowffs.nekosms.widget.AutoContentProvider;
 
 import static com.crossbowffs.nekosms.provider.DatabaseContract.BlockedMessages;
@@ -23,15 +28,6 @@ public class DatabaseProvider extends AutoContentProvider {
     protected SQLiteOpenHelper createDatabaseHelper(Context context) {
         return new DatabaseHelper(context);
     }
-
-    /*
-     * Below is an ugly workaround for Android 8.0+. Since the
-     * com.android.phone package no longer has SMS permissions,
-     * we can't use android:{read,write}Permissions in AndroidManifest.xml.
-     * Instead, we just check the calling package via code.
-     *
-     * TODO: Migrate to new architecture and delete this hack
-     */
 
     @Override
     public Cursor query(@NonNull Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
@@ -70,8 +66,11 @@ public class DatabaseProvider extends AutoContentProvider {
     }
 
     private void checkAccess() {
+        if (Binder.getCallingUid() == Process.myUid()) {
+            return;
+        }
         String caller = getCallingPackage();
-        if (caller != null && !"com.android.phone".equals(caller) && !"com.crossbowffs.nekosms".equals(caller)) {
+        if (!"com.android.phone".equals(caller) && !BuildConfig.APPLICATION_ID.equals(caller)) {
             throw new SecurityException("Cannot access this database, go away!");
         }
     }

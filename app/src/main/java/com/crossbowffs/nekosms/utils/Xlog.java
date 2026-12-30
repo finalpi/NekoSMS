@@ -1,7 +1,11 @@
 package com.crossbowffs.nekosms.utils;
 
 import android.util.Log;
+
 import com.crossbowffs.nekosms.BuildConfig;
+
+import java.util.Arrays;
+import java.util.IllegalFormatException;
 
 public final class Xlog {
     public interface FrameworkLogger {
@@ -24,27 +28,34 @@ public final class Xlog {
             return;
         }
 
-        // Perform string formatting (if the caller passed a throwable
-        // as the last argument, it should be ignored)
-        message = String.format(message, args);
-
-        // If caller also passed a throwable as the last argument,
-        // append its stacktrace to the message (yes I know this is
-        // not safe, but there isn't a much better alternative)
         Throwable throwable = null;
+        int formatArgCount = args.length;
         if (args.length > 0 && args[args.length - 1] instanceof Throwable) {
             throwable = (Throwable)args[args.length - 1];
-            String stacktraceStr = Log.getStackTraceString(throwable);
-            message += '\n' + stacktraceStr;
+            formatArgCount = args.length - 1;
         }
 
-        // Write to the default log tag
-        Log.println(priority, LOG_TAG, message);
+        String formattedMessage = message != null ? message : "null";
+        if (formatArgCount > 0) {
+            try {
+                Object[] formatArgs = (formatArgCount == args.length)
+                    ? args
+                    : Arrays.copyOf(args, formatArgCount);
+                formattedMessage = String.format(formattedMessage, formatArgs);
+            } catch (IllegalFormatException e) {
+                formattedMessage = formattedMessage + " [format error: " + e.getMessage() + "]";
+            }
+        }
 
-        // Duplicate to the framework log when running inside LibXposed.
+        String logcatMessage = throwable == null
+            ? formattedMessage
+            : formattedMessage + '\n' + Log.getStackTraceString(throwable);
+        Log.println(priority, LOG_TAG, logcatMessage);
+
+        // Pass the throwable separately so LibXposed does not print the stacktrace twice.
         FrameworkLogger frameworkLogger = sFrameworkLogger;
         if (LOG_TO_XPOSED && frameworkLogger != null) {
-            frameworkLogger.log(priority, LOG_TAG, message, throwable);
+            frameworkLogger.log(priority, LOG_TAG, formattedMessage, throwable);
         }
     }
 
