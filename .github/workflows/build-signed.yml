@@ -39,7 +39,7 @@ jobs:
         KEYSTORE_B64: ${{ secrets.KEYSTORE_FILE }}
       run: |
         if [ -n "$KEYSTORE_B64" ]; then
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nekosms-release.jks"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n' | base64 -d > "$RUNNER_TEMP/nekosms-release.jks"
           echo "configured=true" >> "$GITHUB_OUTPUT"
           echo "path=$RUNNER_TEMP/nekosms-release.jks" >> "$GITHUB_OUTPUT"
           echo "Keystore is configured"

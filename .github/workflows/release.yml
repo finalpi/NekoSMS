@@ -38,7 +38,7 @@ jobs:
           echo "::error::KEYSTORE_FILE secret is not configured. Refusing to publish release with a random debug key."
           exit 1
         fi
-        printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nekosms-release.jks"
+        printf '%s' "$KEYSTORE_B64" | tr -d '\r\n' | base64 -d > "$RUNNER_TEMP/nekosms-release.jks"
         echo "path=$RUNNER_TEMP/nekosms-release.jks" >> "$GITHUB_OUTPUT"
 
     - name: Build Release APK
