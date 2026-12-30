@@ -1,15 +1,85 @@
 name: Release APK
 
 on:
+  push:
+    branches: [ master, main ]
+    tags:
+      - 'v*'
+      - '[0-9]*.[0-9]*.[0-9]*'
   release:
-    types: [created, published]
+    types: [ published ]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (leave empty to use versionName from app/build.gradle.kts)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.meta.outputs.should_release }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v5
+
+    - name: Determine release metadata
+      id: meta
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        VERSION_NAME=$(grep "versionName" app/build.gradle.kts | awk -F'"' '{print $2}')
+        VERSION_CODE=$(grep "versionCode" app/build.gradle.kts | awk -F'= ' '{print $2}' | head -1)
+
+        if [ "${{ github.event_name }}" = "release" ]; then
+          TAG_NAME="${{ github.event.release.tag_name }}"
+          SHOULD_RELEASE="true"
+        elif [ "${{ github.ref_type }}" = "tag" ]; then
+          TAG_NAME="${GITHUB_REF_NAME}"
+          SHOULD_RELEASE="true"
+        elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          INPUT_TAG="${{ github.event.inputs.tag }}"
+          TAG_NAME="${INPUT_TAG:-$VERSION_NAME}"
+          SHOULD_RELEASE="true"
+        else
+          # Push to master/main: auto-release only when this versionName has no release yet
+          TAG_NAME="$VERSION_NAME"
+          if gh release view "$TAG_NAME" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME already exists, skipping auto-release."
+            SHOULD_RELEASE="false"
+          else
+            echo "Detected new unreleased version $TAG_NAME, proceeding with auto-release."
+            SHOULD_RELEASE="true"
+          fi
+        fi
+
+        if echo "$TAG_NAME" | grep -Eqi '(alpha|beta|rc|dev)'; then
+          PRERELEASE="true"
+        else
+          PRERELEASE="false"
+        fi
+
+        echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+        echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+        echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+        echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+        echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+
   release:
+    needs: check
+    if: needs.check.outputs.should_release == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -49,19 +119,10 @@ jobs:
         RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: ./gradlew assembleRelease --stacktrace
 
-    - name: Get version info
-      id: version
-      run: |
-        VERSION_NAME=$(grep "versionName" app/build.gradle.kts | awk -F'"' '{print $2}')
-        VERSION_CODE=$(grep "versionCode" app/build.gradle.kts | awk -F'= ' '{print $2}' | head -1)
-        echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-        echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
-        echo "Building version: ${VERSION_NAME} (${VERSION_CODE})"
-
     - name: Rename and Verify APK
       run: |
         mkdir -p release
-        APK_OUT="release/NekoSMS-v${{ steps.version.outputs.VERSION_NAME }}-release.apk"
+        APK_OUT="release/NekoSMS-v${{ needs.check.outputs.version_name }}-release.apk"
         cp app/build/outputs/apk/release/*.apk "$APK_OUT"
         APKSIGNER=$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
         "$APKSIGNER" verify --print-certs "$APK_OUT"
@@ -79,14 +140,18 @@ jobs:
     - name: Upload Release APK
       uses: actions/upload-artifact@v4
       with:
-        name: nekosms-release-${{ steps.version.outputs.VERSION_NAME }}
+        name: nekosms-release-${{ needs.check.outputs.version_name }}
         path: release/*
         retention-days: 90
 
-    - name: Upload to Release
-      if: github.event_name == 'release'
+    - name: Publish GitHub Release
       uses: softprops/action-gh-release@v2
       with:
+        tag_name: ${{ needs.check.outputs.tag_name }}
+        target_commitish: ${{ github.sha }}
+        name: NekoSMS v${{ needs.check.outputs.version_name }}
+        prerelease: ${{ needs.check.outputs.prerelease == 'true' }}
+        generate_release_notes: true
         files: |
           release/*.apk
           release/checksums.txt
@@ -98,7 +163,8 @@ jobs:
       run: |
         echo "### Release Build Success!" >> "$GITHUB_STEP_SUMMARY"
         echo "" >> "$GITHUB_STEP_SUMMARY"
-        echo "**Version:** ${{ steps.version.outputs.VERSION_NAME }} (Build ${{ steps.version.outputs.VERSION_CODE }})" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Tag:** \`${{ needs.check.outputs.tag_name }}\`" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Version:** ${{ needs.check.outputs.version_name }} (Build ${{ needs.check.outputs.version_code }})" >> "$GITHUB_STEP_SUMMARY"
         echo "" >> "$GITHUB_STEP_SUMMARY"
         echo "#### Files:" >> "$GITHUB_STEP_SUMMARY"
         ls -lh release/ >> "$GITHUB_STEP_SUMMARY"

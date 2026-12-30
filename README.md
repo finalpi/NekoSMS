@@ -39,6 +39,10 @@ Incoming `SMS_DELIVER` intents are evaluated against whitelist and blacklist rul
 
 Release signing is configured automatically when `RELEASE_KEYSTORE_FILE`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and `RELEASE_KEY_PASSWORD` are provided in the environment (or via GitHub Actions Secrets).
 
+## Automatic Releases
+
+Pushing a commit to `master` with an unreleased `versionName` in `app/build.gradle.kts` (or pushing a version tag such as `0.26.0` / `v0.26.0`) automatically runs unit tests, builds and verifies the signed Release APK, generates `checksums.txt`, and publishes a GitHub Release with auto-generated release notes.
+
 ## License
 
 All code is licensed under [GPLv3](LICENSE.txt).
